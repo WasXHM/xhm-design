@@ -1,0 +1,12 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "XHM_Design WebApp",
+      "type": "shell",
+      "command": "pnpm dev:webapp",
+      "isBackground": true,
+      "problemMatcher": []
+    }
+  ]
+}

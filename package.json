@@ -1,0 +1,34 @@
+{
+  "name": "xhm-design",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.5.1",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter './apps/*' dev",
+    "dev:webapi": "pnpm --filter @xhm-design/webapi dev",
+    "dev:webapp": "pnpm --filter @xhm-design/webapp dev",
+    "build": "pnpm --filter @xhm-design/contracts build && pnpm --filter @xhm-design/webapi build && pnpm --filter @xhm-design/webapp build",
+    "lint": "eslint .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "test:integration": "vitest run apps/webapi/src/__tests__/integration.test.ts",
+    "verify:phase1": "node scripts/phase1-e2e.mjs",
+    "verify:phase2": "node scripts/phase2-e2e.mjs",
+    "verify:model-settings": "node scripts/model-settings-e2e.mjs",
+    "db:migrate": "pnpm --filter @xhm-design/webapi db:migrate"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.37.0",
+    "@types/node": "^22.18.0",
+    "eslint": "^9.37.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^16.4.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.46.0",
+    "vitest": "^3.2.4"
+  }
+}

@@ -1,0 +1,10 @@
+MODEL_ID=deepseek-v4-pro
+MODEL_BASE_URL=https://api.zetatechs.com/v1
+MODEL_API_KEY=sk-xwgEceYvov7Hf9UgrPrxwcPusWuVzhDgFepLiwyzK6ZOQFqI
+
+
+
+
+MODEL_ID=gpt-5.6-sol
+MODEL_BASE_URL=https://api.sublyx.org/v1
+MODEL_API_KEY=sk-06413d53ef18ae9d749d91c5884ff288c5424c169cf9e280ee189c8f360f3770
