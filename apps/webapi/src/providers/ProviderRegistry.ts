@@ -39,5 +39,7 @@ export const providerRegistry = new ProviderRegistry([
     env.MODEL_BASE_URL,
     env.MODEL_REQUEST_TIMEOUT_MS,
     env.MODEL_MAX_OUTPUT_TOKENS,
+    fetch,
+    env.MODEL_MAX_RESPONSE_BYTES,
   ),
 ], env.MODEL_PROVIDER);

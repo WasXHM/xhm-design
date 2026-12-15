@@ -25,11 +25,16 @@ const envSchema = z.object({
   MODEL_BASE_URL: z.string().url().default('https://api.openai.com/v1'),
   MODEL_API_KEY: z.string().optional(),
   MODEL_ENCRYPTION_KEY: z.string().regex(/^[A-Za-z0-9+/]{43}=$/, 'MODEL_ENCRYPTION_KEY must be a base64-encoded 32-byte key').optional(),
-  MODEL_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(600_000).default(120_000),
+  MODEL_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(600_000).default(300_000),
   MODEL_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(1_000).max(100_000).default(16_000),
   MODEL_MAX_CONTEXT_BYTES: z.coerce.number().int().min(16_384).max(10 * 1024 * 1024).default(512 * 1024),
   MODEL_MOCK_DELAY_MS: z.coerce.number().int().min(0).max(30_000).default(80),
+  MODEL_DEBUG_CAPTURE: z.enum(['true', 'false']).optional(),
+  MODEL_MAX_RESPONSE_BYTES: z.coerce.number().int().min(1024).max(256 * 1024 * 1024).default(32 * 1024 * 1024),
 });
 
 export const env = envSchema.parse(process.env);
 export const blobStorageRoot = resolve(process.cwd(), env.BLOB_STORAGE_ROOT);
+export const modelDebugCaptureEnabled = env.MODEL_DEBUG_CAPTURE === undefined
+  ? env.NODE_ENV === 'development'
+  : env.MODEL_DEBUG_CAPTURE === 'true';

@@ -21,6 +21,9 @@ export class DesignTaskModel extends Model<
   declare modelConfigId: string | null;
   declare providerName: string | null;
   declare providerHost: string | null;
+  declare providerId: string | null;
+  declare modelCatalogId: string | null;
+  declare modelName: string | null;
   declare errorCode: string | null;
   declare summary: string | null;
   declare cancelRequestedAt: Date | null;
@@ -47,6 +50,9 @@ DesignTaskModel.init(
     modelConfigId: { type: DataTypes.UUID, allowNull: true },
     providerName: { type: DataTypes.STRING(120), allowNull: true },
     providerHost: { type: DataTypes.STRING(500), allowNull: true },
+    providerId: { type: DataTypes.UUID, allowNull: true },
+    modelCatalogId: { type: DataTypes.UUID, allowNull: true },
+    modelName: { type: DataTypes.STRING(120), allowNull: true },
     errorCode: { type: DataTypes.STRING(80), allowNull: true },
     summary: { type: DataTypes.STRING(500), allowNull: true },
     cancelRequestedAt: { type: DataTypes.DATE, allowNull: true },

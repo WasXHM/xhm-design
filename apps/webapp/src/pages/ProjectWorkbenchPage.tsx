@@ -5,8 +5,6 @@ import {
   ClockCounterClockwise,
   Code,
   Desktop,
-  DeviceMobile,
-  DeviceTablet,
   DownloadSimple,
   Eye,
   File,
@@ -15,6 +13,7 @@ import {
   FileJs,
   FolderSimple,
   PaperPlaneTilt,
+  PencilSimple,
   Plus,
   SlidersHorizontal,
   SpinnerGap,
@@ -28,6 +27,8 @@ import type { DesignTaskStatus } from '@xhm-design/contracts';
 import { Link, useParams } from 'react-router-dom';
 import { z } from 'zod';
 import { SourceEditor } from '../features/files/SourceEditor.js';
+import { RenameFileDialog } from '../features/files/RenameFileDialog.js';
+import { TaskScopeLabel } from '../features/design/TaskScopeLabel.js';
 import {
   cancelDesignTask,
   createDesignTask,
@@ -44,15 +45,18 @@ import {
   getProject,
   listRevisions,
   readFile,
+  renameFile,
   restoreRevision,
 } from '../features/projects/api.js';
 import { PreviewFrame } from '../features/preview/PreviewFrame.js';
+import { ViewportControls } from '../features/preview/ViewportControls.js';
+import { useProjectViewport } from '../features/preview/useProjectViewport.js';
+import { viewportWidths } from '../features/preview/viewport.js';
 import { ModelSettingsDialog } from '../features/model-settings/ModelSettingsDialog.js';
 import { getModelSettings, getProjectModelSelection, modelSettingsQueryKey, saveProjectModelSelection } from '../features/model-settings/api.js';
+import { ApiError } from '../lib/api.js';
 
 type DesignTab = 'preview' | 'code';
-type Viewport = 'desktop' | 'tablet' | 'mobile';
-const viewportWidths: Record<Viewport, number> = { desktop: 1280, tablet: 768, mobile: 390 };
 const terminalTaskStatuses = new Set<DesignTaskStatus>(['SUCCEEDED', 'FAILED', 'CANCELLED', 'CONFLICT']);
 
 function isTaskActive(status: DesignTaskStatus | undefined) {
@@ -74,14 +78,14 @@ function taskStatusLabel(status: DesignTaskStatus | undefined) {
 }
 
 function fileIcon(path: string) {
-  if (path.endsWith('.html')) return <FileHtml size={15} />;
+  if (path.toLowerCase().endsWith('.html')) return <FileHtml size={15} />;
   if (path.endsWith('.css')) return <FileCss size={15} />;
   if (path.endsWith('.js')) return <FileJs size={15} />;
   return <File size={15} />;
 }
 
 function starterContent(path: string) {
-  if (path.endsWith('.html')) return '<!doctype html>\n<html lang="zh-CN">\n  <head>\n    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1" />\n    <title>新页面</title>\n  </head>\n  <body>\n    <main>开始设计</main>\n  </body>\n</html>\n';
+  if (path.toLowerCase().endsWith('.html')) return '<!doctype html>\n<html lang="zh-CN">\n  <head>\n    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1" />\n    <title>新页面</title>\n  </head>\n  <body>\n    <main>开始设计</main>\n  </body>\n</html>\n';
   if (path.endsWith('.css')) return ':root {\n  color-scheme: light;\n}\n';
   if (path.endsWith('.js')) return "'use strict';\n";
   return '{}\n';
@@ -94,13 +98,19 @@ function formatRevisionDate(value: string) {
 
 export function ProjectWorkbenchPage() {
   const { projectId = '' } = useParams();
+  return <ProjectWorkbench key={projectId} projectId={projectId} />;
+}
+
+function ProjectWorkbench({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
   const [selectedPath, setSelectedPath] = useState<string>();
   const [tab, setTab] = useState<DesignTab>('preview');
-  const [viewport, setViewport] = useState<Viewport>('desktop');
   const [historyOpen, setHistoryOpen] = useState(false);
   const [newFileOpen, setNewFileOpen] = useState(false);
   const [newPath, setNewPath] = useState('');
+  const [renamePath, setRenamePath] = useState<string>();
+  const [editorDirty, setEditorDirty] = useState(false);
+  const [fileNotice, setFileNotice] = useState('');
   const [instruction, setInstruction] = useState('');
   const [taskScope, setTaskScope] = useState<'PAGE' | 'PROJECT'>('PAGE');
   const [activeTaskId, setActiveTaskId] = useState<string>();
@@ -117,15 +127,16 @@ export function ProjectWorkbenchPage() {
     queryFn: ({ signal }) => getProject(projectId, signal),
     enabled: validProjectId,
   });
+  const layout = useProjectViewport(projectId, project.data);
   const activePath = useMemo(() => {
     if (!project.data) return undefined;
     if (selectedPath && project.data.files.some(file => file.path === selectedPath)) return selectedPath;
-    return project.data.files.find(file => file.path.endsWith('.html'))?.path ?? project.data.files[0]?.path;
+    return project.data.files.find(file => file.path.toLowerCase().endsWith('.html'))?.path ?? project.data.files[0]?.path;
   }, [project.data, selectedPath]);
-  const activeIsPage = activePath?.endsWith('.html') ?? false;
+  const activeIsPage = activePath?.toLowerCase().endsWith('.html') ?? false;
   const targetPage = activeIsPage
     ? activePath
-    : project.data?.files.find(projectFile => projectFile.path.endsWith('.html'))?.path;
+    : project.data?.files.find(projectFile => projectFile.path.toLowerCase().endsWith('.html'))?.path;
 
   const file = useQuery({
     queryKey: ['file', projectId, activePath, project.data?.currentRevisionId],
@@ -167,10 +178,11 @@ export function ProjectWorkbenchPage() {
     },
   });
   const selectedConfig = modelSettings.data?.configs.find(config => config.id === modelSelection.data?.modelConfigId);
+  const selectionMissing = Boolean(modelSelection.data?.modelConfigId && !selectedConfig);
   const selectedProviderId = emptyProviderId ?? selectedConfig?.providerId ?? '';
   const availableConfigs = modelSettings.data?.configs.filter(config => config.providerId === selectedProviderId) ?? [];
   const activeConfig = availableConfigs.find(config => config.id === selectedConfig?.id);
-  const modelReady = modelSettings.isSuccess && modelSelection.isSuccess && !selectModel.isPending && (selectedProviderId
+  const modelReady = modelSettings.isSuccess && modelSelection.isSuccess && !selectionMissing && !selectModel.isPending && (selectedProviderId
     ? Boolean(activeConfig && modelSettings.data.providers.find(provider => provider.id === selectedProviderId)?.hasApiKey)
     : modelStatus.data?.configured === true);
   const messages = useQuery({
@@ -238,9 +250,31 @@ export function ProjectWorkbenchPage() {
     mutationFn: (revisionId: string) => restoreRevision(projectId, revisionId, project.data!.currentRevisionId),
     onSuccess: refreshProjectState,
   });
+  const rename = useMutation({
+    mutationFn: ({ path, name }: { path: string; name: string }) => renameFile(projectId, {
+      baseRevisionId: project.data!.currentRevisionId, path, name,
+    }),
+    onSuccess: async (result, input) => {
+      queryClient.setQueryData<NonNullable<typeof project.data>>(['project', projectId], current => current && ({
+        ...current,
+        currentRevisionId: result.revisionId,
+        revisionNumber: result.revisionNumber,
+        files: current.files.map(item => item.path === input.path ? { ...item, path: result.path, lastRevisionId: result.revisionId } : item)
+          .sort((a, b) => a.path.localeCompare(b.path)),
+      }));
+      setSelectedPath(result.path);
+      setRenamePath(undefined);
+      setFileNotice(`已重命名为 ${result.path}`);
+      save.reset();
+      await refreshProjectState();
+    },
+    onError: async error => {
+      if (error instanceof ApiError && ['REVISION_CONFLICT', 'FILE_NOT_FOUND', 'FILE_ALREADY_EXISTS'].includes(error.code)) await refreshProjectState();
+    },
+  });
   const startTask = useMutation({
     mutationFn: () => createDesignTask(projectId, {
-      ...(activeConfig ? { modelConfigId: activeConfig.id } : {}),
+      modelConfigId: activeConfig?.id ?? null,
       baseRevisionId: project.data!.currentRevisionId,
       instruction: instruction.trim(),
       scope: taskScope === 'PAGE'
@@ -340,8 +374,14 @@ export function ProjectWorkbenchPage() {
   if (project.isPending) return <WorkbenchLoading />;
   if (project.isError) return <WorkbenchError message={project.error.message} />;
 
+  const renameBlockedReason = editorDirty ? '代码中有未保存的修改，请取消并保存后再重命名。'
+    : save.isPending || createFile.isPending || removeFile.isPending || restore.isPending ? '文件正在更新，请完成后再重命名。'
+    : startTask.isPending || isTaskActive(task.data?.status) ? 'AI 任务正在处理文件，请完成后再重命名。' : undefined;
+
   return (
     <>
+      {renamePath && <RenameFileDialog key={renamePath} path={renamePath} busy={rename.isPending} blockedReason={renameBlockedReason}
+        error={rename.error} onClose={() => setRenamePath(undefined)} onRename={name => rename.mutate({ path: renamePath, name })} />}
       {modelSettingsOpen && <ModelSettingsDialog onClose={() => setModelSettingsOpen(false)} onUse={async config => {
         await selectModel.mutateAsync(config.id);
         setModelSettingsOpen(false);
@@ -386,13 +426,15 @@ export function ProjectWorkbenchPage() {
                 <div className="group/file flex items-center px-1.5" key={projectFile.path}>
                   <button
                     className={`flex min-w-0 flex-1 items-center gap-2 rounded-[3px] px-2 py-1.5 text-left text-[12px] transition-colors ${activePath === projectFile.path ? 'bg-[#e8e2d8] font-medium text-[#2c2b28]' : 'text-[#6f685f] hover:bg-[#efebe3]'}`}
-                    onClick={() => setSelectedPath(projectFile.path)}
+                    onClick={() => { setFileNotice(''); setSelectedPath(projectFile.path); }}
+                    title={projectFile.path}
                     type="button"
                   >
-                    <span className={projectFile.path.endsWith('.html') ? 'text-[#a4493f]' : 'text-[#777068]'}>{fileIcon(projectFile.path)}</span>
+                    <span className={projectFile.path.toLowerCase().endsWith('.html') ? 'text-[#a4493f]' : 'text-[#777068]'}>{fileIcon(projectFile.path)}</span>
                     <span className="truncate">{projectFile.path}</span>
                   </button>
-                  <button className="invisible grid size-6 place-items-center rounded-[3px] text-[#8e4941] hover:bg-[#eadbd6] group-hover/file:visible" onClick={() => askRemove(projectFile.path)} title="删除文件" type="button"><Trash size={13} /></button>
+                  <button className="grid size-6 shrink-0 place-items-center rounded-[3px] text-[#746d64] opacity-0 hover:bg-[#e8e2d8] group-hover/file:opacity-100 group-focus-within/file:opacity-100" onClick={() => { rename.reset(); setFileNotice(''); setRenamePath(projectFile.path); }} title={`重命名 ${projectFile.path}`} aria-label={`重命名 ${projectFile.path}`} type="button"><PencilSimple size={13} /></button>
+                  <button className="grid size-6 shrink-0 place-items-center rounded-[3px] text-[#8e4941] opacity-0 hover:bg-[#eadbd6] group-hover/file:opacity-100 group-focus-within/file:opacity-100" onClick={() => askRemove(projectFile.path)} title={`删除 ${projectFile.path}`} aria-label={`删除 ${projectFile.path}`} type="button"><Trash size={13} /></button>
                 </div>
               ))}
             </div>
@@ -426,8 +468,8 @@ export function ProjectWorkbenchPage() {
                     if (firstConfig) selectModel.mutate(firstConfig.id);
                     else setEmptyProviderId(providerId);
                   }}>
-                  <option value="">{modelSettings.isPending ? '加载服务商…' : `默认服务商 · ${modelStatus.data?.providerType ?? '—'}`}</option>
-                  {modelSettings.data?.providers.map(provider => <option key={provider.id} value={provider.id}>{provider.name} · {provider.host}</option>)}
+                  <option value="">{modelSettings.isPending ? '加载服务商…' : selectionMissing ? '所选组合已失效' : `默认服务商 · ${modelStatus.data?.providerType ?? '—'}`}</option>
+                  {modelSettings.data?.providers.map(provider => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
                 </select>
                 <button className="icon-button !size-6" title="管理 AI 模型配置" aria-label="管理 AI 模型配置" type="button" onClick={() => setModelSettingsOpen(true)}><SlidersHorizontal size={14} /></button>
               </div>
@@ -446,7 +488,8 @@ export function ProjectWorkbenchPage() {
                 <ol className="space-y-2.5">
                   {messages.data.items.map(message => (
                     <li className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`} key={message.id}>
-                      <div className={`max-w-[90%] rounded-[3px] border px-2.5 py-1.5 ${message.role === 'user' ? 'border-[#c8c0b4] bg-[#ebe6de] text-[#3f3b36]' : message.role === 'assistant' ? 'border-[#d7d1c7] bg-white text-[#4d4841]' : 'border-[#dfc9c4] bg-[#f8efec] text-[#86483f]'}`}>
+                      <div className={`min-w-0 max-w-[90%] rounded-[3px] border px-2.5 py-1.5 ${message.role === 'user' ? 'border-[#c8c0b4] bg-[#ebe6de] text-[#3f3b36]' : message.role === 'assistant' ? 'border-[#d7d1c7] bg-white text-[#4d4841]' : 'border-[#dfc9c4] bg-[#f8efec] text-[#86483f]'}`}>
+                        <TaskScopeLabel scope={message.taskScope ?? null} />
                         <p className="whitespace-pre-wrap text-[12px] leading-5">{message.content}</p>
                         <p className="mt-1 font-mono text-[12px] uppercase tracking-[0.06em] text-[#9a9288]">{message.role} · {formatRevisionDate(message.createdAt)}</p>
                       </div>
@@ -492,7 +535,8 @@ export function ProjectWorkbenchPage() {
                     onChange={event => selectModel.mutate(event.target.value)}>
                     {!selectedProviderId && <option value="">{modelStatus.data?.modelId ?? '模型状态加载中'}</option>}
                     {selectedProviderId && !availableConfigs.length && <option value="">请先为此服务商保存组合</option>}
-                    {availableConfigs.map(config => <option key={config.id} value={config.id}>{config.name} · {modelSettings.data?.models.find(model => model.id === config.modelCatalogId)?.modelId}</option>)}
+                    {selectedProviderId && availableConfigs.length > 0 && !activeConfig && <option value="" disabled>请选择模型组合</option>}
+                    {availableConfigs.map(config => <option key={config.id} value={config.id}>{config.name}</option>)}
                   </select>
                   {isTaskActive(task.data?.status) ? (
                     <button className="inline-flex items-center gap-1 rounded-[3px] border border-[#d6c0bb] px-2 py-1 text-[12px] font-semibold text-[#94483f] hover:bg-[#f7e9e6] disabled:opacity-40" disabled={cancelTask.isPending || task.data?.status === 'COMMITTING'} onClick={() => cancelTask.mutate()} type="button"><StopCircle size={12} /> {task.data?.status === 'COMMITTING' ? '提交中' : '取消'}</button>
@@ -514,15 +558,8 @@ export function ProjectWorkbenchPage() {
                 <button className={`design-tab ${tab === 'code' ? 'design-tab-active' : ''}`} onClick={() => setTab('code')} type="button"><Code size={14} /> 代码</button>
               </div>
               {tab === 'preview' && activeIsPage && (
-                <div className="flex items-center gap-1">
-                  {([
-                    ['desktop', Desktop, '桌面'],
-                    ['tablet', DeviceTablet, '平板'],
-                    ['mobile', DeviceMobile, '手机'],
-                  ] as const).map(([key, Icon, label]) => (
-                    <button className={`viewport-button ${viewport === key ? 'viewport-button-active' : ''}`} key={key} onClick={() => setViewport(key)} title={`${label} ${viewportWidths[key]}px`} type="button"><Icon size={14} /><span className="hidden xl:inline">{label}</span></button>
-                  ))}
-                </div>
+                <ViewportControls order={layout.order} viewport={layout.viewport} onSelect={layout.select}
+                  onReorder={layout.reorder} isSaving={layout.isSaving} error={layout.error} onRetry={layout.retry} />
               )}
             </div>
 
@@ -536,6 +573,8 @@ export function ProjectWorkbenchPage() {
                   isSaving={save.isPending}
                   key={`${file.data.path}:${file.data.hash}`}
                   onSave={content => save.mutate(content)}
+                  onDirtyChange={setEditorDirty}
+                  readOnly={rename.isPending}
                   path={file.data.path}
                   saveError={save.error}
                 />
@@ -543,13 +582,13 @@ export function ProjectWorkbenchPage() {
               {activePath && tab === 'preview' && !activeIsPage && <PaneError message="当前文件不是 HTML 页面，请切换到代码视图。" />}
               {activePath && tab === 'preview' && activeIsPage && preview.isPending && <PaneSkeleton />}
               {activePath && tab === 'preview' && activeIsPage && preview.isError && <PaneError message={preview.error.message} />}
-              {activePath && tab === 'preview' && activeIsPage && preview.isSuccess && <PreviewFrame url={preview.data.url} viewportWidth={viewportWidths[viewport]} />}
+              {activePath && tab === 'preview' && activeIsPage && preview.isSuccess && <PreviewFrame url={preview.data.url} viewportWidth={viewportWidths[layout.viewport]} />}
             </div>
           </section>
         </div>
 
         <footer className="flex items-center justify-between border-t border-[#d6d0c5] bg-[#f1eee7] px-3 font-mono text-[8px] text-[#7e776e]">
-          <span>{activePath ?? '未选择文件'}</span>
+          <span className="min-w-0 truncate" role="status" title={fileNotice || activePath}>{fileNotice || activePath || '未选择文件'}</span>
           <span className="flex items-center gap-3"><span>r{project.data.revisionNumber}</span><span>{project.data.files.length} files</span><span className={isTaskActive(task.data?.status) ? 'text-[#9a5b3f]' : 'text-[#54715f]'}>{isTaskActive(task.data?.status) ? taskStatusLabel(task.data?.status).toUpperCase() : 'READY'}</span></span>
         </footer>
       </section>

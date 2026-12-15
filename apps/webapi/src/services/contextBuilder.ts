@@ -33,7 +33,7 @@ function referencedPaths(htmlPath: string, content: string) {
       const resolved = posix.normalize(posix.join(directory, reference));
       const path = normalizeProjectPath(resolved);
       assertTextPath(path);
-      if (path.endsWith('.html')) continue;
+      if (path.toLowerCase().endsWith('.html')) continue;
       result.add(path);
     } catch {
       // Invalid and binary references stay in the manifest but never enter model context.
@@ -67,7 +67,7 @@ export function createContextBuilder(
       let selected: ManifestEntry[];
       if (scope.type === 'PAGE') {
         const target = manifest.find(file => file.path === scope.targetPath);
-        if (!target || !target.path.endsWith('.html')) {
+        if (!target || !target.path.toLowerCase().endsWith('.html')) {
           throw new AppError(422, 'CHANGE_REJECTED', '任务目标页面不在基线版本中。');
         }
         const targetFile = await readContextFile(store, target);

@@ -1,4 +1,4 @@
-import type { CommitFilesInput, CommitResult } from '@xhm-design/contracts';
+import { renameFileSchema, type CommitFilesInput, type CommitResult, type RenameFileInput, type RenameFileResult } from '@xhm-design/contracts';
 import { AppError } from '../errors/AppError.js';
 import { projectRepository } from '../repositories/projects.js';
 import { blobStore, type LocalBlobStore } from '../storage/BlobStore.js';
@@ -10,6 +10,36 @@ const MAX_PROJECT_FILES = 100;
 
 export function createRevisionService(store: LocalBlobStore = blobStore) {
   return {
+    async rename(projectId: string, input: RenameFileInput): Promise<RenameFileResult> {
+      const request = renameFileSchema.parse(input);
+      const path = normalizeProjectPath(request.path);
+      const parent = path.slice(0, path.lastIndexOf('/') + 1);
+      const nextPath = normalizeProjectPath(`${parent}${request.name}`);
+      const project = await projectRepository.requireProject(projectId);
+      if (project.currentRevisionId !== request.baseRevisionId) {
+        throw new AppError(409, 'REVISION_CONFLICT', '项目已被其他操作更新，请检查最新版本后重试。');
+      }
+      const current = await projectRepository.currentFiles(projectId);
+      const original = current.find(file => file.path === path);
+      if (!original) throw new AppError(404, 'FILE_NOT_FOUND', '原文件不存在，请刷新文件列表。');
+      if (nextPath === path) throw new AppError(422, 'NO_CHANGES', '文件名没有发生变化。');
+      if (current.some(file => file.path === nextPath)) {
+        throw new AppError(409, 'FILE_ALREADY_EXISTS', '该目录下已存在同名文件，请使用其他名称。');
+      }
+      const manifest = current.map(file => file.path === path
+        ? { ...file, path: nextPath, mimeType: mimeTypeForPath(nextPath) } : file)
+        .sort((a, b) => a.path.localeCompare(b.path));
+      if (!manifest.some(file => file.path.toLowerCase().endsWith('.html'))) {
+        throw new AppError(422, 'CHANGE_REJECTED', '项目至少需要保留一个 HTML 页面。');
+      }
+      const changedFiles = new Set([path, nextPath]);
+      const committed = await projectRepository.commit({
+        projectId, baseRevisionId: request.baseRevisionId, source: 'MANUAL',
+        summary: `重命名 ${path} → ${nextPath}`.slice(0, 500), isCheckpoint: true, checkpointBase: true, manifest, changedFiles,
+      });
+      return { ...committed, changedFiles: [...changedFiles].sort(), isCheckpoint: true, path: nextPath };
+    },
+
     async commit(projectId: string, input: CommitFilesInput, taskId?: string): Promise<CommitResult> {
       const project = await projectRepository.requireProject(projectId);
       if (project.currentRevisionId !== input.baseRevisionId) {
@@ -58,7 +88,7 @@ export function createRevisionService(store: LocalBlobStore = blobStore) {
       if (nextManifest.reduce((sum, file) => sum + file.byteSize, 0) > MAX_PROJECT_BYTES) {
         throw new AppError(413, 'CONTENT_TOO_LARGE', '项目当前内容总量超过限制。');
       }
-      if (!nextManifest.some(file => file.path.endsWith('.html'))) {
+      if (!nextManifest.some(file => file.path.toLowerCase().endsWith('.html'))) {
         throw new AppError(422, 'CHANGE_REJECTED', '项目至少需要保留一个 HTML 页面。');
       }
 

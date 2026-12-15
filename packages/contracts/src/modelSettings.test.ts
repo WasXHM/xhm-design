@@ -23,6 +23,7 @@ describe('model settings contracts', () => {
       instruction: '更新页面', scope: { type: 'PROJECT' },
     };
     expect(createDesignTaskSchema.safeParse(input).success).toBe(true);
+    expect(createDesignTaskSchema.safeParse({ ...input, modelConfigId: null }).success).toBe(true);
     expect(createDesignTaskSchema.safeParse({ ...input, apiKey: 'secret' }).success).toBe(false);
     expect(saveAiModelSchema.safeParse({ name: 'Model', modelId: 'invalid model id' }).success).toBe(false);
   });

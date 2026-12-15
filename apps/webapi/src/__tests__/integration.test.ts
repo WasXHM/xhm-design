@@ -40,6 +40,29 @@ describe('Web API', () => {
     expect(response.body.error.requestId).toBeTypeOf('string');
   });
 
+  it('rejects invalid layout preferences before accessing a project', async () => {
+    const response = await request(app.callback())
+      .put('/api/v1/projects/a56c7d7c-5fc4-4a7a-8107-8416bde1a15f/layout')
+      .send({ viewportOrder: ['mobile', 'desktop', 'mobile'] });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('INVALID_ARGUMENT');
+  });
+
+  it('validates file rename requests before accessing a project', async () => {
+    const response = await request(app.callback())
+      .post('/api/v1/projects/a56c7d7c-5fc4-4a7a-8107-8416bde1a15f/file/rename')
+      .send({ baseRevisionId: 'a56c7d7c-5fc4-4a7a-8107-8416bde1a15f', path: 'index.html', name: '../other.html' });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('INVALID_ARGUMENT');
+  });
+
+  it('validates audit pagination and identifiers before querying MySQL', async () => {
+    const response = await request(app.callback()).get('/api/v1/model-settings/calls?pageSize=1000');
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('INVALID_ARGUMENT');
+    expect((await request(app.callback()).get('/api/v1/model-settings/calls/not-a-uuid/response')).status).toBe(400);
+  });
+
   it('rejects invalid model configuration input without exposing the submitted key', async () => {
     const response = await request(app.callback()).post('/api/v1/model-settings/providers')
       .send({ name: 'test', host: 'file:///tmp/private', apiKey: 'do-not-echo-this-secret' });

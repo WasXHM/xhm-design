@@ -11,9 +11,9 @@ export function ModelSettingsDialog({ onClose, onUse }: { onClose: () => void; o
     return () => element.close();
   }, []);
   return <dialog ref={dialog} className="model-settings-dialog" aria-labelledby="model-settings-title" onCancel={onClose} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="p-6">
-      <header className="mb-3 flex items-center justify-between gap-3">
-        <h1 id="model-settings-title" className="text-[20px] font-semibold">AI 模型配置</h1>
+    <div className="model-settings-dialog-content p-3">
+      <header className="mb-1.5 flex shrink-0 items-center justify-between gap-3">
+        <h1 id="model-settings-title" className="text-[14px] font-semibold">AI 模型配置</h1>
         <button className="icon-button" type="button" aria-label="关闭模型配置" onClick={onClose}><X size={20} /></button>
       </header>
       <ModelSettingsPanel onUse={onUse} />

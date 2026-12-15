@@ -14,9 +14,12 @@ export const designTaskRepository = {
     request: CreateDesignTaskInput;
     providerType: string;
     modelId: string;
-    modelConfigId?: string;
+    modelConfigId?: string | null;
     providerName?: string;
     providerHost?: string;
+    providerId?: string;
+    modelCatalogId?: string;
+    modelName?: string;
     idempotencyKey?: string;
   }) {
     if (input.idempotencyKey) {
@@ -27,7 +30,7 @@ export const designTaskRepository = {
     }
 
     return database.transaction(async transaction => {
-      if (input.modelConfigId) {
+      if (input.modelConfigId !== undefined) {
         await ProjectModel.update({ modelConfigId: input.modelConfigId }, { where: { id: input.projectId }, transaction });
       }
       let conversation = input.request.conversationId
@@ -68,6 +71,9 @@ export const designTaskRepository = {
         modelConfigId: input.modelConfigId ?? null,
         providerName: input.providerName ?? null,
         providerHost: input.providerHost ?? null,
+        providerId: input.providerId ?? null,
+        modelCatalogId: input.modelCatalogId ?? null,
+        modelName: input.modelName ?? null,
         errorCode: null,
         summary: null,
         cancelRequestedAt: null,
@@ -136,12 +142,17 @@ export const designTaskRepository = {
       where: { projectId },
       order: [['createdAt', 'DESC']],
     });
-    if (!conversation) return { conversation: null, items: [] };
+    if (!conversation) return { conversation: null, items: [], tasks: [] };
     const items = await MessageModel.findAll({
       where: { conversationId: conversation.id },
       order: [['createdAt', 'ASC']],
     });
-    return { conversation, items };
+    const taskIds = [...new Set(items.flatMap(message => message.taskId ? [message.taskId] : []))];
+    const tasks = taskIds.length ? await DesignTaskModel.findAll({
+      attributes: ['id', 'scope', 'targetPath'],
+      where: { id: { [Op.in]: taskIds }, projectId, conversationId: conversation.id },
+    }) : [];
+    return { conversation, items, tasks };
   },
 
   async messagesForConversation(conversationId: string) {

@@ -3,11 +3,15 @@ import {
   fileContentSchema,
   previewSessionSchema,
   projectDetailSchema,
+  projectLayoutSchema,
   projectListSchema,
   revisionListSchema,
+  renameFileResultSchema,
   type CreateProjectInput,
   type FileOperation,
   type ImportProjectInput,
+  type ProjectLayout,
+  type RenameFileInput,
 } from '@xhm-design/contracts';
 import { apiUrl, requestEmpty, requestJson } from '../../lib/api.js';
 
@@ -38,12 +42,24 @@ export function deleteProject(projectId: string) {
   return requestEmpty(`/projects/${encodeURIComponent(projectId)}`, { method: 'DELETE' });
 }
 
+export function saveProjectLayout(projectId: string, input: ProjectLayout) {
+  return requestJson(`/projects/${encodeURIComponent(projectId)}/layout`, projectLayoutSchema, {
+    method: 'PUT', body: JSON.stringify(input),
+  });
+}
+
 export function readFile(projectId: string, path: string, signal?: AbortSignal) {
   return requestJson(
     `/projects/${encodeURIComponent(projectId)}/file?path=${encodeURIComponent(path)}`,
     fileContentSchema,
     { signal },
   );
+}
+
+export function renameFile(projectId: string, input: RenameFileInput) {
+  return requestJson(`/projects/${encodeURIComponent(projectId)}/file/rename`, renameFileResultSchema, {
+    method: 'POST', body: JSON.stringify(input),
+  });
 }
 
 export function commitFiles(projectId: string, input: {

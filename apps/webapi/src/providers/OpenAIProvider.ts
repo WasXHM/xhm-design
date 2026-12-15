@@ -2,6 +2,8 @@ import { candidateFileChangesSchema } from '@xhm-design/contracts';
 import { z } from 'zod';
 import type { ProviderAdapter, ProviderRequest, ProviderResult } from './types.js';
 import { ProviderError } from './types.js';
+import { readResponseBody, redactResponse } from './readResponseBody.js';
+import { responseMetadata } from './responseMetadata.js';
 
 const responseSchema = z.object({
   status: z.string().optional(),
@@ -14,10 +16,6 @@ const responseSchema = z.object({
       refusal: z.string().optional(),
     }).passthrough()).optional(),
   }).passthrough()).optional(),
-  usage: z.object({
-    input_tokens: z.number().optional(),
-    output_tokens: z.number().optional(),
-  }).optional(),
 }).passthrough();
 
 const fileChangeJsonSchema = {
@@ -118,6 +116,7 @@ export class OpenAIProvider implements ProviderAdapter {
     private readonly timeoutMs: number,
     private readonly maxOutputTokens: number,
     private readonly fetchImplementation: FetchImplementation = fetch,
+    private readonly maxResponseBytes = 32 * 1024 * 1024,
   ) {
     this.configured = Boolean(apiKey?.trim());
   }
@@ -132,6 +131,7 @@ export class OpenAIProvider implements ProviderAdapter {
     const timeout = setTimeout(() => timeoutController.abort(), this.timeoutMs);
     const signal = AbortSignal.any([input.signal, timeoutController.signal]);
     let response: Response;
+    let body: Awaited<ReturnType<typeof readResponseBody>>;
     try {
       response = await this.fetchImplementation(`${this.baseUrl.replace(/\/$/, '')}/responses`, {
         method: 'POST',
@@ -157,6 +157,7 @@ export class OpenAIProvider implements ProviderAdapter {
         }),
         signal,
       });
+      body = await readResponseBody(response, this.maxResponseBytes);
     } catch {
       if (input.signal.aborted) throw new DOMException('The operation was aborted.', 'AbortError');
       if (timeoutController.signal.aborted) {
@@ -167,8 +168,33 @@ export class OpenAIProvider implements ProviderAdapter {
       clearTimeout(timeout);
     }
 
+    let responseBody: unknown;
+    try { responseBody = JSON.parse(body.text.replace(/^\uFEFF/, '')); } catch { responseBody = null; }
+    const metadata = responseMetadata(responseBody);
+    // Capture usage and body before HTTP/schema validation, including invalid structured output.
+    if (input.onResponse) {
+      const redacted = redactResponse(body.text, this.apiKey);
+      await input.onResponse({
+        body: redacted.text,
+        httpStatus: response.status,
+        contentType: response.headers.get('content-type')?.slice(0, 255) ?? null,
+        complete: !body.truncated && body.readError === undefined,
+        truncated: body.truncated,
+        redacted: redacted.redacted,
+        ...metadata,
+        returnedModelId: metadata.returnedModelId ? redactResponse(metadata.returnedModelId, this.apiKey).text.slice(0, 160) : null,
+        upstreamResponseId: metadata.upstreamResponseId ? redactResponse(metadata.upstreamResponseId, this.apiKey).text.slice(0, 255) : null,
+        upstreamRequestId: redactResponse(response.headers.get('x-request-id') ?? response.headers.get('request-id') ?? '', this.apiKey).text.slice(0, 255) || null,
+      });
+    }
+    if (body.readError !== undefined) {
+      if (input.signal.aborted) throw new DOMException('The operation was aborted.', 'AbortError');
+      if (timeoutController.signal.aborted) throw new ProviderError(504, 'MODEL_TIMEOUT', '模型服务响应超时。', true);
+      throw new ProviderError(502, 'MODEL_RESPONSE_INTERRUPTED', '模型响应读取中断，已收到的内容未通过完整性校验。', true);
+    }
+    if (body.truncated) throw new ProviderError(502, 'MODEL_RESPONSE_TOO_LARGE', '模型响应超过大小限制，已停止读取；调试记录会标记为截断。');
     if (!response.ok) throw mapHttpFailure(response.status);
-    const parsedResponse = responseSchema.safeParse(await response.json().catch(() => null));
+    const parsedResponse = responseSchema.safeParse(responseBody);
     if (!parsedResponse.success || (parsedResponse.data.status && parsedResponse.data.status !== 'completed')) {
       throw new ProviderError(422, 'MODEL_OUTPUT_INVALID', '模型响应不完整或格式无效。');
     }
@@ -182,16 +208,13 @@ export class OpenAIProvider implements ProviderAdapter {
     }
     const validated = candidateFileChangesSchema.safeParse(candidate);
     if (!validated.success) {
-      console.log(' ')
-      console.log('ERROR Candidate:', candidate);
-      console.log(' ')
       throw new ProviderError(422, 'MODEL_OUTPUT_INVALID', '模型返回的文件变更不符合协议。');
     }
     return {
       ...validated.data,
       usage: {
-        inputTokens: parsedResponse.data.usage?.input_tokens,
-        outputTokens: parsedResponse.data.usage?.output_tokens,
+        inputTokens: metadata.usage.inputTokens ?? undefined,
+        outputTokens: metadata.usage.outputTokens ?? undefined,
       },
     };
   }

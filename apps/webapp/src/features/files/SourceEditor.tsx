@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import { Check, FloppyDisk, WarningCircle } from '@phosphor-icons/react';
 
@@ -15,20 +15,30 @@ export function SourceEditor({
   isSaving,
   saveError,
   onSave,
+  onDirtyChange,
+  readOnly = false,
 }: {
   path: string;
   initialValue: string;
   isSaving: boolean;
   saveError?: Error | null;
   onSave: (content: string) => void;
+  onDirtyChange?: (dirty: boolean) => void;
+  readOnly?: boolean;
 }) {
   const [value, setValue] = useState(initialValue);
   const [dirty, setDirty] = useState(false);
   const valueRef = useRef(initialValue);
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
 
   const mount: OnMount = (editor, monaco) => {
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-      if (valueRef.current !== initialValue) onSave(valueRef.current);
+      if (!readOnlyRef.current && valueRef.current !== initialValue) onSave(valueRef.current);
     });
   };
 
@@ -56,7 +66,7 @@ export function SourceEditor({
           </span>
           <button
             className="flex items-center gap-1.5 rounded-[3px] border border-white/12 bg-white/7 px-2.5 py-1 text-[11px] text-white transition-colors hover:bg-white/12 active:scale-[0.98] disabled:opacity-40"
-            disabled={!dirty || isSaving}
+            disabled={!dirty || isSaving || readOnly}
             onClick={save}
             type="button"
           >
@@ -69,6 +79,7 @@ export function SourceEditor({
         onChange={change}
         onMount={mount}
         options={{
+          readOnly,
           minimap: { enabled: false },
           fontFamily: 'Monaco, Geist, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif',
           fontSize: 12,

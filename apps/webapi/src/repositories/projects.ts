@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { RevisionSource } from '@xhm-design/contracts';
+import type { RevisionSource, ViewportOrder } from '@xhm-design/contracts';
 import type { Transaction } from 'sequelize';
 import { database } from '../config/database.js';
 import { AppError } from '../errors/AppError.js';
@@ -115,6 +115,13 @@ export const projectRepository = {
     return project;
   },
 
+  async saveLayout(projectId: string, viewportOrder: ViewportOrder) {
+    const project = await requireProject(projectId);
+    project.viewportOrder = viewportOrder;
+    await project.save({ fields: ['viewportOrder', 'updatedAt'] });
+    return project;
+  },
+
   async remove(projectId: string) {
     await requireProject(projectId);
     await database.transaction(async transaction => {
@@ -143,6 +150,7 @@ export const projectRepository = {
     taskId?: string;
     summary: string;
     isCheckpoint: boolean;
+    checkpointBase?: boolean;
     manifest: ManifestEntry[];
     changedFiles: Set<string>;
   }) {
@@ -163,6 +171,12 @@ export const projectRepository = {
       );
       if (affectedRows !== 1) {
         throw new AppError(409, 'REVISION_CONFLICT', '项目已被其他操作更新，请检查最新版本后重试。');
+      }
+
+      if (input.checkpointBase) {
+        await ProjectRevisionModel.update({ isCheckpoint: true }, {
+          where: { id: input.baseRevisionId, projectId: input.projectId }, transaction,
+        });
       }
 
       await ProjectRevisionModel.create({

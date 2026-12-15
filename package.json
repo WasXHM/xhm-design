@@ -19,7 +19,12 @@
     "verify:phase1": "node scripts/phase1-e2e.mjs",
     "verify:phase2": "node scripts/phase2-e2e.mjs",
     "verify:model-settings": "node scripts/model-settings-e2e.mjs",
-    "db:migrate": "pnpm --filter @xhm-design/webapi db:migrate"
+    "verify:model-responses": "node scripts/model-responses-e2e.mjs",
+    "verify:project-layout": "node scripts/project-layout-e2e.mjs",
+    "verify:model-audit": "node scripts/model-audit-e2e.mjs",
+    "verify:file-rename": "node scripts/file-rename-e2e.mjs",
+    "db:migrate": "pnpm --filter @xhm-design/webapi db:migrate",
+    "audit:backfill": "pnpm --filter @xhm-design/webapi audit:backfill"
   },
   "devDependencies": {
     "@eslint/js": "^9.37.0",

@@ -1,5 +1,5 @@
 import type { Context } from 'koa';
-import { createProjectSchema, importProjectSchema, renameProjectSchema } from '@xhm-design/contracts';
+import { createProjectSchema, importProjectSchema, projectLayoutSchema, renameProjectSchema } from '@xhm-design/contracts';
 import { z } from 'zod';
 import { projectService, type ProjectService } from '../services/projects.js';
 
@@ -32,6 +32,10 @@ export function createProjectController(service: ProjectService = projectService
 
     async rename(ctx: Context) {
       ctx.body = await service.rename(idSchema.parse(ctx.params.projectId), renameProjectSchema.parse(ctx.request.body));
+    },
+
+    async saveLayout(ctx: Context) {
+      ctx.body = await service.saveLayout(idSchema.parse(ctx.params.projectId), projectLayoutSchema.parse(ctx.request.body));
     },
 
     async remove(ctx: Context) {

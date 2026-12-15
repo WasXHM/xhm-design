@@ -10,3 +10,5 @@ export { TaskEventModel } from './TaskEvent.js';
 export { AiProviderModel } from './AiProvider.js';
 export { AiModelModel } from './AiModel.js';
 export { ModelConfigModel } from './ModelConfig.js';
+export { ModelResponseModel } from './ModelResponse.js';
+export { ModelCallModel } from './ModelCall.js';

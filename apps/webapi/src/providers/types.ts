@@ -1,4 +1,4 @@
-import { candidateFileChangesSchema, type DesignTaskScope, type MessageRole } from '@xhm-design/contracts';
+import { candidateFileChangesSchema, type DesignTaskScope, type MessageRole, type TokenUsage } from '@xhm-design/contracts';
 import { z } from 'zod';
 
 export type ProviderContextFile = {
@@ -17,6 +17,19 @@ export type ProviderConversationMessage = {
   content: string;
 };
 
+export type ProviderResponseCapture = {
+  body: string;
+  httpStatus: number | null;
+  contentType: string | null;
+  complete: boolean;
+  truncated: boolean;
+  redacted: boolean;
+  usage?: TokenUsage;
+  returnedModelId?: string | null;
+  upstreamResponseId?: string | null;
+  upstreamRequestId?: string | null;
+};
+
 export type ProviderRequest = {
   instruction: string;
   scope: DesignTaskScope;
@@ -25,6 +38,7 @@ export type ProviderRequest = {
   recentMessages: ProviderConversationMessage[];
   signal: AbortSignal;
   onProgress?: (message: string) => void;
+  onResponse?: (response: ProviderResponseCapture) => Promise<void>;
 };
 
 // Adapters append usage metadata after validating the model's strict file-change payload.

@@ -75,9 +75,11 @@ try {
 
   const modelA = await create('models', { name: `${marker} model A`, modelId: `${marker}-a` });
   const modelB = await create('models', { name: `${marker} model B`, modelId: `${marker}-b` });
+  Object.assign(modelA, await api(`/model-settings/models/${modelA.id}`, { method: 'PUT', body: { name: `${marker} model A updated`, modelId: `${marker}-a-updated` } }));
   await api('/model-settings/models', { method: 'POST', status: 409, body: { name: 'duplicate', modelId: modelA.modelId } });
   const configA = await create('configs', { name: `${marker} combo A`, providerId: providerA.id, modelCatalogId: modelA.id });
   const configB = await create('configs', { name: `${marker} combo B`, providerId: providerB.id, modelCatalogId: modelB.id });
+  Object.assign(configA, await api(`/model-settings/configs/${configA.id}`, { method: 'PUT', body: { name: `${marker} combo A updated`, providerId: providerA.id, modelCatalogId: modelA.id } }));
   await api('/model-settings/configs', { method: 'POST', status: 409, body: { name: 'duplicate', providerId: providerA.id, modelCatalogId: modelA.id } });
   await api('/model-settings/configs', { method: 'POST', status: 404, body: { name: 'missing', providerId: crypto.randomUUID(), modelCatalogId: modelA.id } });
   await api(`/model-settings/providers/${providerA.id}`, { method: 'DELETE', status: 409 });
@@ -117,13 +119,21 @@ try {
   const historicalTask = await api(`/design-tasks/${taskB.id}`);
   assert.equal(historicalTask.modelConfigId, configB.id);
   assert.equal(historicalTask.providerHost, `${host}/rotated/v1`);
+  const afterTasks = await api(`/projects/${project.id}`);
+  await api(`/projects/${project.id}/design-tasks`, { method: 'POST', status: 404, body: {
+    baseRevisionId: afterTasks.currentRevisionId, instruction: '失效组合不应创建任务', scope: { type: 'PROJECT' }, modelConfigId: configB.id,
+  } });
   console.log(JSON.stringify({ status: 'passed', checks: [
     'provider/model/config CRUD and uniqueness', 'Host/key pairing and key rotation', 'reference deletion guards',
     'origin rejection', 'encrypted MySQL credentials', 'persisted project selection',
-    'selected provider + model + key routed to local fixtures', 'task snapshots survive configuration deletion',
+    'selected provider + model + key routed to local fixtures', 'task snapshots survive configuration deletion', 'deleted configurations fail before task creation',
   ] }, null, 2));
 } finally {
   for (const id of ids.projects) await api(`/projects/${id}`, { method: 'DELETE', status: 204 });
+  for (const id of ids.projects) {
+    await db.execute('DELETE r FROM model_responses r JOIN model_calls c ON c.response_id = r.id WHERE c.project_id = ?', [id]);
+    await db.execute('DELETE FROM model_calls WHERE project_id = ?', [id]);
+  }
   for (const kind of ['configs', 'models', 'providers']) {
     for (const id of ids[kind]) await api(`/model-settings/${kind}/${id}`, { method: 'DELETE', status: 204 });
   }

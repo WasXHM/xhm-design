@@ -3,13 +3,16 @@ import { database } from '../config/database.js';
 import { initialMigration } from './001-initial.js';
 import { designTasksMigration } from './002-design-tasks.js';
 import { modelSettingsMigration } from './003-model-settings.js';
+import { modelResponsesMigration } from './004-model-responses.js';
+import { projectLayoutMigration } from './005-project-layout.js';
+import { modelAuditMigration } from './006-model-audit.js';
 
 type Migration = {
   id: string;
   up(queryInterface: QueryInterface, transaction: Transaction): Promise<void>;
 };
 
-const migrations: Migration[] = [initialMigration, designTasksMigration, modelSettingsMigration];
+const migrations: Migration[] = [initialMigration, designTasksMigration, modelSettingsMigration, modelResponsesMigration, projectLayoutMigration, modelAuditMigration];
 
 function tableName(value: unknown) {
   if (typeof value === 'string') return value;

@@ -62,10 +62,13 @@ export function createModelSettingsService(repository = modelSettingsRepository,
       ]);
       const apiKey = await secrets.decrypt(provider.apiKeyEncrypted, provider.host);
       return {
-        adapter: new OpenAIProvider(model.modelId, apiKey, provider.host, env.MODEL_REQUEST_TIMEOUT_MS, env.MODEL_MAX_OUTPUT_TOKENS),
+        adapter: new OpenAIProvider(model.modelId, apiKey, provider.host, env.MODEL_REQUEST_TIMEOUT_MS, env.MODEL_MAX_OUTPUT_TOKENS, fetch, env.MODEL_MAX_RESPONSE_BYTES),
         modelConfigId: config.id,
         providerName: provider.name,
         providerHost: provider.host,
+        providerId: provider.id,
+        modelCatalogId: model.id,
+        modelName: model.name,
       };
     },
   };

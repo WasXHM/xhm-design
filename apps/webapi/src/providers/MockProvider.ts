@@ -63,9 +63,11 @@ export class MockProvider implements ProviderAdapter {
       throw new Error('Mock provider requires an HTML target in the supplied context.');
     }
     input.onProgress?.('正在生成可校验的文件变更');
-    return candidateFileChangesSchema.parse({
+    const result = candidateFileChangesSchema.parse({
       summary: `根据“${input.instruction.slice(0, 120)}”更新 ${target.path}`,
       operations: [{ type: 'upsert', path: target.path, content: updateHtml(target.content, input.instruction) }],
     });
+    await input.onResponse?.({ body: JSON.stringify(result), httpStatus: null, contentType: 'application/json', complete: true, truncated: false, redacted: false });
+    return result;
   }
 }

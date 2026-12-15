@@ -1,6 +1,7 @@
 import {
   type CreateDesignTaskInput,
   type CreateDesignTaskResponse,
+  type ConversationMessage,
   type DesignTask,
   type DesignTaskStatus,
 } from '@xhm-design/contracts';
@@ -16,6 +17,8 @@ import { changeValidator } from './changeValidator.js';
 import { contextBuilder, type ContextBuilder } from './contextBuilder.js';
 import { revisionService, type RevisionService } from './revisions.js';
 import { modelSettingsService } from './modelSettings.js';
+import { modelAuditService } from './modelAudit.js';
+import { env } from '../config/env.js';
 
 const idempotencyKeySchema = z.string().trim().min(1).max(160);
 const activeStatuses: DesignTaskStatus[] = ['QUEUED', 'RUNNING', 'VALIDATING', 'COMMITTING'];
@@ -83,6 +86,7 @@ export class DesignTaskExecutor {
   }
 
   async recoverInterruptedTasks() {
+    await modelAuditService.recoverInterrupted();
     const tasks = await designTaskRepository.listActive();
     for (const task of tasks) {
       const finishedAt = new Date();
@@ -172,7 +176,7 @@ export class DesignTaskExecutor {
       const adapter = selectedAdapter ?? this.registry.getSelected();
       const userMessageId = task.userMessageId;
       let progressWrites = Promise.resolve();
-      const candidate = await adapter.generateFileChanges({
+      const candidate = await modelAuditService.execute(task, adapter, {
         instruction: (await designTaskRepository.messagesForConversation(task.conversationId))
           .find(message => message.id === userMessageId)?.content ?? '',
         scope: context.scope,
@@ -259,7 +263,7 @@ export function createDesignTaskService(executor: DesignTaskExecutor = designTas
       let normalizedRequest = request;
       if (request.scope.type === 'PAGE') {
         const targetPath = normalizeProjectPath(request.scope.targetPath);
-        if (!targetPath.endsWith('.html')) {
+        if (!targetPath.toLowerCase().endsWith('.html')) {
           throw new AppError(422, 'CHANGE_REJECTED', '页面范围任务必须选择 HTML 文件。');
         }
         const files = await projectRepository.currentFiles(projectId);
@@ -270,7 +274,7 @@ export function createDesignTaskService(executor: DesignTaskExecutor = designTas
       }
       const active = await designTaskRepository.findActive(projectId);
       if (active) throw new AppError(409, 'TASK_ALREADY_RUNNING', '该项目已有设计任务正在执行。');
-      const configId = request.modelConfigId ?? project.modelConfigId;
+      const configId = request.modelConfigId === undefined ? project.modelConfigId : request.modelConfigId;
       const selection = configId ? await modelSettingsService.resolve(configId) : undefined;
       // Capture the adapter now so later settings edits cannot reroute an in-flight task.
       const adapter = selection?.adapter ?? providerRegistry.getSelected();
@@ -280,9 +284,12 @@ export function createDesignTaskService(executor: DesignTaskExecutor = designTas
         request: normalizedRequest,
         providerType: adapter.providerType,
         modelId: adapter.modelId,
-        modelConfigId: selection?.modelConfigId,
+        modelConfigId: selection?.modelConfigId ?? null,
         providerName: selection?.providerName,
-        providerHost: selection?.providerHost,
+        providerHost: selection?.providerHost ?? (adapter.providerType === 'openai' ? env.MODEL_BASE_URL : undefined),
+        providerId: selection?.providerId,
+        modelCatalogId: selection?.modelCatalogId,
+        modelName: selection?.modelName,
         idempotencyKey,
       });
       executor.schedule(task.id, adapter);
@@ -314,7 +321,11 @@ export function createDesignTaskService(executor: DesignTaskExecutor = designTas
 
     async messages(projectId: string) {
       await projectRepository.requireProject(projectId);
-      const { conversation, items } = await designTaskRepository.messages(projectId);
+      const { conversation, items, tasks } = await designTaskRepository.messages(projectId);
+      const scopes = new Map<string, ConversationMessage['taskScope']>(tasks.map(task => [task.id,
+        task.scope === 'PROJECT' ? { type: 'PROJECT' }
+          : task.scope === 'PAGE' && task.targetPath ? { type: 'PAGE', targetPath: task.targetPath } : null,
+      ]));
       return {
         conversationId: conversation?.id ?? null,
         items: items.map(message => ({
@@ -323,6 +334,7 @@ export function createDesignTaskService(executor: DesignTaskExecutor = designTas
           role: message.role,
           content: message.content,
           taskId: message.taskId,
+          taskScope: message.taskId ? scopes.get(message.taskId) ?? null : null,
           createdAt: message.createdAt.toISOString(),
         })),
       };

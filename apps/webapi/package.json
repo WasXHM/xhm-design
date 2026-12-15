@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && tsup",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "db:migrate": "tsx src/migrations/run.ts"
+    "db:migrate": "tsx src/migrations/run.ts",
+    "audit:backfill": "tsx src/scripts/backfillModelAudit.ts"
   },
   "dependencies": {
     "@xhm-design/contracts": "workspace:*",

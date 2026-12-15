@@ -4,6 +4,7 @@ import { Check, PencilSimple, Plus, SpinnerGap, Trash } from '@phosphor-icons/re
 import { createAiProviderSchema, saveAiModelSchema, saveModelConfigSchema, updateAiProviderSchema, type AiModel, type AiProvider, type ModelConfig } from '@xhm-design/contracts';
 import { ZodError } from 'zod';
 import { createAiProvider, getModelSettings, modelSettingsQueryKey, removeModelSetting, saveAiModel, saveModelConfig, updateAiProvider } from './api.js';
+import { ModelAuditPanel } from './ModelAuditPanel.js';
 
 type Section = 'configs' | 'providers' | 'models';
 const sections: { key: Section; label: string }[] = [
@@ -12,6 +13,18 @@ const sections: { key: Section; label: string }[] = [
 const emptyForm = { id: '', name: '', host: '', apiKey: '', modelId: '', providerId: '', modelCatalogId: '' };
 
 export function ModelSettingsPanel({ onUse }: { onUse?: (config: ModelConfig) => Promise<void> }) {
+  const [area, setArea] = useState<'settings' | 'audit'>('settings');
+  return <div className="model-settings-panel" data-area={area}>
+    <nav className="model-settings-navigation flex shrink-0 gap-1 border-b border-[#d8d1c6] pb-[5px]" aria-label="AI 模型管理">
+      <button className={`audit-area-button ${area === 'settings' ? 'audit-area-active' : ''}`} type="button" aria-pressed={area === 'settings'} onClick={() => setArea('settings')}>配置管理</button>
+      <button className={`audit-area-button ${area === 'audit' ? 'audit-area-active' : ''}`} type="button" aria-pressed={area === 'audit'} onClick={() => setArea('audit')}>调用日志与用量</button>
+    </nav>
+    <div className="model-settings-content" hidden={area !== 'settings'}><ModelConfigurationPanel onUse={onUse} /></div>
+    {area === 'audit' && <ModelAuditPanel />}
+  </div>;
+}
+
+function ModelConfigurationPanel({ onUse }: { onUse?: (config: ModelConfig) => Promise<void> }) {
   const queryClient = useQueryClient();
   const [section, setSection] = useState<Section>('configs');
   const [form, setForm] = useState(emptyForm);
@@ -64,25 +77,31 @@ export function ModelSettingsPanel({ onUse }: { onUse?: (config: ModelConfig) =>
   const canCreateConfig = Boolean(settings.data?.providers.length && settings.data.models.length);
 
   return (
-    <div className="model-settings">
-      <p className="mb-5 text-[13px] leading-6 text-[#746d64]">添加服务商与模型，保存常用组合，在设计面板直接切换。</p>
-      <div className="mb-5 flex gap-1 border-b border-[#ddd7cd]" aria-label="模型配置分类">
-        {sections.map(item => (
-          <button className={`settings-tab ${section === item.key ? 'settings-tab-active' : ''}`} key={item.key} type="button" aria-pressed={section === item.key} disabled={mutation.isPending} onClick={() => switchSection(item.key)}>
-            {item.label}<span className="ml-2 text-[#91887d]">{settings.data?.[item.key].length ?? '—'}</span>
-          </button>
-        ))}
+    <div className="model-settings flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 border-b border-[#ddd7cd]">
+        <div className="flex gap-1" aria-label="模型配置分类">
+          {sections.map(item => (
+            <button className={`settings-tab ${section === item.key ? 'settings-tab-active' : ''}`} key={item.key} type="button" aria-pressed={section === item.key} disabled={mutation.isPending} onClick={() => switchSection(item.key)}>
+              {item.label}<span className="ml-2 font-mono tabular-nums text-[#91887d]">{settings.data?.[item.key].length ?? '—'}</span>
+            </button>
+          ))}
+        </div>
+        <p className="py-1.5 text-[11px] text-[#847b70]">添加服务商与模型，保存常用组合，在设计面板直接切换。</p>
       </div>
-      {settings.isPending && <p className="flex items-center gap-2 py-10 text-[#746d64]" role="status"><SpinnerGap className="animate-spin" size={16} /> 正在加载模型配置…</p>}
-      {settings.isError && <div role="alert" className="settings-error">{settings.error.message}<button className="ml-3 underline" onClick={() => void settings.refetch()} type="button">重试</button></div>}
+      {settings.isPending && <div className="model-configuration-layout" role="status">
+        <span className="sr-only">正在加载模型配置…</span>
+        <div className="space-y-4 p-3" aria-hidden="true"><div className="skeleton h-3 w-24" />{[0, 1, 2].map(row => <div key={row} className="skeleton h-7 rounded-[3px]" />)}</div>
+        <div className="divide-y divide-[#e5dfd5]" aria-hidden="true">{[0, 1, 2].map(row => <div key={row} className="grid grid-cols-3 gap-4 p-3">{[0, 1, 2].map(column => <div key={column} className="skeleton h-3 rounded-[2px]" />)}</div>)}</div>
+      </div>}
+      {settings.isError && <div role="alert" className="settings-error my-2">{settings.error.message}<button className="ml-3 underline" onClick={() => void settings.refetch()} type="button">重试</button></div>}
       {settings.data && (
         <>
-          {error && <p className="settings-error mb-4" role="alert">{error}</p>}
-          {notice && <p className="mb-4 flex items-center gap-2 text-[13px] text-[#54715f]" role="status"><Check size={16} />{notice}</p>}
-          <div className="grid items-start gap-6 md:grid-cols-[280px_minmax(0,1fr)]">
-            <form onSubmit={event => void submit(event)} className="rounded-[4px] border border-[#d8d1c6] bg-[#f5f2ec] p-4">
-              <h2 className="mb-4 text-[14px] font-semibold">{form.id ? '编辑' : '添加'}{sections.find(item => item.key === section)?.label}</h2>
-              <fieldset className="space-y-4" disabled={mutation.isPending}>
+          {error && <p className="settings-error my-2 shrink-0" role="alert">{error}</p>}
+          {notice && <p className="flex shrink-0 items-center gap-1.5 border-b border-[#ddd7cd] px-2 py-1.5 text-[11px] text-[#54715f]" role="status"><Check size={13} />{notice}</p>}
+          <div className="model-configuration-layout">
+            <form onSubmit={event => void submit(event)} className="model-configuration-form min-w-0 bg-[#f5f2ec] p-3">
+              <h2 className="mb-2 text-[12px] font-semibold">{form.id ? '编辑' : '添加'}{sections.find(item => item.key === section)?.label}</h2>
+              <fieldset className="space-y-2.5" disabled={mutation.isPending}>
                 <label className="settings-field">{section === 'providers' ? '服务商名称' : section === 'models' ? '模型显示名称' : '组合名称'}
                   <input className="settings-input" value={form.name} maxLength={120} required onChange={event => setForm({ ...form, name: event.target.value })} placeholder={section === 'configs' ? '例如：日常页面设计' : section === 'providers' ? '例如：我的模型服务' : '例如：主力设计模型'} />
                 </label>
@@ -118,40 +137,41 @@ export function ModelSettingsPanel({ onUse }: { onUse?: (config: ModelConfig) =>
                   <p className="settings-help">组合复用服务商的 Host 与 APIKey，修改服务商配置后，新的设计任务自动使用最新配置。</p>
                   {!canCreateConfig && <p className="settings-help">先在上方“服务商”和“模型枚举”中各添加一项，即可创建组合。</p>}
                 </>}
-                <div className="flex items-center gap-3 pt-1">
+                <div className="flex items-center gap-2 pt-1">
                   <button className="settings-primary" type="submit" disabled={section === 'configs' && !canCreateConfig}>
                     {mutation.isPending ? <SpinnerGap className="animate-spin" size={15} /> : <Plus size={15} />}{mutation.isPending ? '保存中…' : form.id ? '保存修改' : section === 'configs' ? '保存组合' : '添加'}
                   </button>
-                  {form.id && <button type="button" className="text-[12px] text-[#746d64] underline" onClick={reset}>取消编辑</button>}
+                  {form.id && <button type="button" className="text-[11px] text-[#746d64] underline" onClick={reset}>取消编辑</button>}
                 </div>
               </fieldset>
             </form>
-            <div className="min-w-0">
-              {settings.data[section].length === 0 && <div className="rounded-[4px] border border-dashed border-[#ccc4b9] p-8 text-center">
-                <p className="text-[14px] font-medium">还没有{sections.find(item => item.key === section)?.label}</p>
-                <p className="mt-2 text-[12px] leading-6 text-[#847b70]">{section === 'configs' ? '创建后会在这里显示组合卡片，并同步到设计面板的下拉框。' : '在左侧填写信息，保存后即可用于模型组合。'}</p>
+            <div key={section} className="model-configuration-results min-w-0 overflow-auto bg-[#faf9f5]" role="region" aria-label={`${sections.find(item => item.key === section)?.label}列表`} tabIndex={0}>
+              {settings.data[section].length === 0 && <div className="grid min-h-40 place-content-center p-5 text-center">
+                <p className="text-[12px] font-medium">还没有{sections.find(item => item.key === section)?.label}</p>
+                <p className="mt-1 text-[11px] leading-5 text-[#847b70]">{section === 'configs' ? '保存组合后会显示在这里，并同步到设计面板的下拉框。' : '填写信息并保存后，即可用于模型组合。'}</p>
               </div>}
-              <div className="grid gap-3">
+              {settings.data[section].length > 0 && <table className="model-configuration-table" data-section={section}>
+                <caption className="sr-only">{sections.find(item => item.key === section)?.label}列表</caption>
+                <thead><tr><th scope="col">名称</th>{section === 'configs' && <th scope="col">服务商 / 模型</th>}{section === 'models' && <th scope="col">Model / 模型标识</th>}{section !== 'models' && <><th scope="col">Host</th><th scope="col">APIKey</th></>}<th scope="col" className="text-right">操作</th></tr></thead>
+                <tbody>
                 {settings.data[section].map(item => {
                   const config = section === 'configs' ? item as ModelConfig : undefined;
                   const provider = config ? settings.data.providers.find(value => value.id === config.providerId) : section === 'providers' ? item as AiProvider : undefined;
                   const model = config ? settings.data.models.find(value => value.id === config.modelCatalogId) : section === 'models' ? item as AiModel : undefined;
-                  return <article key={item.id} className={`rounded-[4px] border bg-white p-4 ${form.id === item.id ? 'border-[#a4493f]' : 'border-[#d8d1c6]'}`}>
-                    <div className="flex items-start justify-between gap-3">
-                      <h3 className="min-w-0 break-words text-[14px] font-semibold">{item.name}</h3>
-                      <div className="flex shrink-0 gap-1">
+                  return <tr key={item.id} className={form.id === item.id ? 'bg-[#eee2dd]' : undefined}>
+                    <td><span className="block max-w-48 truncate font-medium" title={item.name}>{item.name}</span>{form.id === item.id && <span className="text-[10px] text-[#8f4038]">编辑中</span>}</td>
+                    {config && <td><p className="max-w-48 truncate text-[#746d64]" title={`${provider?.name} / ${model?.name}`}>{provider?.name} / {model?.name}</p><p className="max-w-48 truncate font-mono text-[#625b52]" title={model?.modelId}>{model?.modelId}</p></td>}
+                    {section === 'models' && <td className="break-all font-mono text-[#625b52]">{model?.modelId}</td>}
+                    {section !== 'models' && <><td><span className="block max-w-72 truncate font-mono text-[#847b70]" title={provider?.host}>{provider?.host}</span></td><td><span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-[#54715f]"><Check size={12} />已配置</span></td></>}
+                    <td><div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                        {config && onUse && <button className="audit-button mr-1" type="button" disabled={mutation.isPending} onClick={() => mutation.mutate(() => onUse(config))}>使用此组合</button>}
                         <button className="icon-button" type="button" aria-label={`编辑 ${item.name}`} disabled={mutation.isPending} onClick={() => edit(item)}><PencilSimple size={15} /></button>
                         <button className="icon-button" type="button" aria-label={`删除 ${item.name}`} disabled={mutation.isPending} onClick={() => void remove(item.id, item.name)}><Trash size={15} /></button>
-                      </div>
-                    </div>
-                    {config && <p className="mt-2 text-[12px] text-[#746d64]">{provider?.name} / {model?.name}</p>}
-                    {model && <p className="mt-2 break-all font-mono text-[12px] text-[#625b52]">{model.modelId}</p>}
-                    {provider && <p className="mt-2 break-all font-mono text-[12px] text-[#847b70]">{provider.host}</p>}
-                    {provider && <p className="mt-3 flex items-center gap-1 text-[11px] text-[#54715f]"><Check size={13} /> APIKey 已配置</p>}
-                    {config && onUse && <button className="toolbar-button mt-4" type="button" disabled={mutation.isPending} onClick={() => mutation.mutate(() => onUse(config))}>使用此组合</button>}
-                  </article>;
+                    </div></td>
+                  </tr>;
                 })}
-              </div>
+                </tbody>
+              </table>}
             </div>
           </div>
         </>

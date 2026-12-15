@@ -1,5 +1,9 @@
 import { z } from 'zod';
+import { viewportOrderSchema } from './projectLayout.js';
 export * from './modelSettings.js';
+export * from './modelResponses.js';
+export * from './modelAudit.js';
+export * from './projectLayout.js';
 
 export const revisionSourceSchema = z.enum(['INIT', 'AI', 'MANUAL', 'RESTORE']);
 
@@ -41,6 +45,7 @@ export const projectSummarySchema = z.object({
 });
 
 export const projectDetailSchema = projectSummarySchema.extend({
+  viewportOrder: viewportOrderSchema,
   files: z.array(projectFileSchema),
 });
 
@@ -102,6 +107,15 @@ export const commitResultSchema = z.object({
   isCheckpoint: z.boolean(),
 });
 
+export const renameFileSchema = z.object({
+  baseRevisionId: z.string().uuid(),
+  path: z.string().min(1).max(512),
+  name: z.string().trim().min(1, '请输入文件名').max(255, '文件名不能超过 255 个字符')
+    .refine(value => !value.includes('/') && !value.includes('\\') && value !== '.' && value !== '..', '请输入文件名，不包含目录'),
+}).strict();
+
+export const renameFileResultSchema = commitResultSchema.extend({ path: z.string() });
+
 export const fileContentSchema = z.object({
   projectId: z.string().uuid(),
   revisionId: z.string().uuid(),
@@ -158,7 +172,7 @@ export const designTaskScopeSchema = z.discriminatedUnion('type', [
 ]);
 
 export const createDesignTaskSchema = z.object({
-  modelConfigId: z.string().uuid().optional(),
+  modelConfigId: z.string().uuid().nullable().optional(),
   conversationId: z.string().uuid().optional(),
   baseRevisionId: z.string().uuid(),
   instruction: z.string().trim().min(1, '请输入设计要求').max(8_000, '设计要求不能超过 8000 个字符'),
@@ -208,6 +222,7 @@ export const conversationMessageSchema = z.object({
   role: messageRoleSchema,
   content: z.string(),
   taskId: z.string().uuid().nullable(),
+  taskScope: designTaskScopeSchema.nullable().default(null),
   createdAt: z.string().datetime(),
 });
 
@@ -244,6 +259,8 @@ export type ImportProjectInput = z.infer<typeof importProjectSchema>;
 export type FileOperation = z.infer<typeof fileOperationSchema>;
 export type CommitFilesInput = z.infer<typeof commitFilesSchema>;
 export type CommitResult = z.infer<typeof commitResultSchema>;
+export type RenameFileInput = z.infer<typeof renameFileSchema>;
+export type RenameFileResult = z.infer<typeof renameFileResultSchema>;
 export type FileContent = z.infer<typeof fileContentSchema>;
 export type RevisionSummary = z.infer<typeof revisionSummarySchema>;
 export type CreatePreviewSessionInput = z.infer<typeof createPreviewSessionSchema>;

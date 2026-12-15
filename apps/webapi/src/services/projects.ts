@@ -1,5 +1,5 @@
 import { extname } from 'node:path';
-import type { CreateProjectInput, ImportProjectInput, ProjectDetail, ProjectSummary } from '@xhm-design/contracts';
+import type { CreateProjectInput, ImportProjectInput, ProjectDetail, ProjectLayout, ProjectSummary } from '@xhm-design/contracts';
 import type { ProjectModel } from '../models/Project.js';
 import { AppError } from '../errors/AppError.js';
 import { projectRepository, type ManifestEntry } from '../repositories/projects.js';
@@ -61,6 +61,7 @@ function toSummary(model: ProjectModel, pageCount: number): ProjectSummary {
 function toDetail(model: ProjectModel, pageCount: number, files: ManifestEntry[]): ProjectDetail {
   return {
     ...toSummary(model, pageCount),
+    viewportOrder: model.viewportOrder,
     files: files.map(file => ({
       path: file.path,
       mimeType: file.mimeType,
@@ -137,7 +138,7 @@ export function createProjectService(store: LocalBlobStore = blobStore) {
         };
       }));
       const project = await projectRepository.createInitial(input.name, files);
-      return toDetail(project, files.filter(file => file.path.endsWith('.html')).length, files.map(file => ({
+      return toDetail(project, files.filter(file => file.path.toLowerCase().endsWith('.html')).length, files.map(file => ({
         ...file,
         lastRevisionId: project.currentRevisionId!,
       })));
@@ -159,6 +160,11 @@ export function createProjectService(store: LocalBlobStore = blobStore) {
         projectRepository.pageCount(projectId),
       ]);
       return toDetail(project, pageCount, files);
+    },
+
+    async saveLayout(projectId: string, input: ProjectLayout): Promise<ProjectLayout> {
+      const project = await projectRepository.saveLayout(projectId, input.viewportOrder);
+      return { viewportOrder: project.viewportOrder };
     },
 
     async remove(projectId: string) {

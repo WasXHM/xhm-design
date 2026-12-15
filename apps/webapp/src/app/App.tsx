@@ -6,7 +6,7 @@ export function App() {
   const isWorkbench = /^\/projects\/[^/]+\/?$/.test(location.pathname);
 
   return (
-    <div className="min-h-[100dvh] bg-[#f6f4ef] text-[#2b2925]">
+    <div className="app-shell min-h-[100dvh] bg-[#f6f4ef] text-[#2b2925]">
       <header className={`flex items-center justify-between border-b border-[#dcd7cc] bg-[#faf9f5] ${isWorkbench ? 'h-10 px-3.5' : 'h-14 px-5 md:px-7'}`}>
         <Link className="group flex items-center gap-2.5 text-sm font-semibold tracking-[-0.02em]" to="/projects">
           <span className={`grid place-items-center rounded-[3px] bg-[#a4493f] text-white transition-transform duration-300 group-hover:-rotate-3 ${isWorkbench ? 'size-6' : 'size-7'}`}>
