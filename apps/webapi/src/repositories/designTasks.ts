@@ -169,6 +169,10 @@ export const designTaskRepository = {
     });
   },
 
+  recentStreamEvents(taskId: string) {
+    return TaskEventModel.findAll({ where: { taskId, eventType: 'task.model-stream' }, order: [['id', 'DESC']], limit: 40 });
+  },
+
   eventsAfter(taskId: string, afterId: number) {
     return TaskEventModel.findAll({
       where: { taskId, id: { [Op.gt]: afterId } },

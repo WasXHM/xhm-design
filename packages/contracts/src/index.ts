@@ -1,9 +1,12 @@
 import { z } from 'zod';
+import { modelStreamProgressSchema } from './modelStream.js';
 import { viewportOrderSchema } from './projectLayout.js';
 export * from './modelSettings.js';
 export * from './modelResponses.js';
 export * from './modelAudit.js';
 export * from './projectLayout.js';
+export * from './designPlan.js';
+export * from './modelStream.js';
 
 export const revisionSourceSchema = z.enum(['INIT', 'AI', 'MANUAL', 'RESTORE']);
 
@@ -192,6 +195,7 @@ export const createDesignTaskResponseSchema = z.object({
 });
 
 export const designTaskSchema = z.object({
+  streamEvents: z.array(modelStreamProgressSchema).max(40).default([]),
   id: z.string().uuid(),
   projectId: z.string().uuid(),
   conversationId: z.string().uuid(),

@@ -16,14 +16,14 @@ import {
   PencilSimple,
   Plus,
   SlidersHorizontal,
-  SpinnerGap,
   StopCircle,
   Trash,
   WarningCircle,
   X,
 } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { DesignTaskStatus } from '@xhm-design/contracts';
+import { modelStreamProgressSchema, type DesignTask, type DesignTaskStatus } from '@xhm-design/contracts';
+import { TaskExecutionCard } from '../features/design/TaskExecutionCard.js';
 import { Link, useParams } from 'react-router-dom';
 import { z } from 'zod';
 import { SourceEditor } from '../features/files/SourceEditor.js';
@@ -116,6 +116,7 @@ function ProjectWorkbench({ projectId }: { projectId: string }) {
   const [activeTaskId, setActiveTaskId] = useState<string>();
   const [taskProgress, setTaskProgress] = useState('');
   const [streamNotice, setStreamNotice] = useState('');
+  const [lastHeartbeat, setLastHeartbeat] = useState(0);
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
   const [emptyProviderId, setEmptyProviderId] = useState<string>();
   const handledTerminalTask = useRef<string>();
@@ -303,7 +304,21 @@ function ProjectWorkbench({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (!observedTaskId || (observedTaskStatus && terminalTaskStatuses.has(observedTaskStatus))) return;
     const source = new EventSource(designTaskEventsUrl(observedTaskId));
-    setStreamNotice('实时进度已连接');
+    setStreamNotice('正在连接进度通道');
+    setLastHeartbeat(0);
+    source.onopen = () => { setStreamNotice('进度连接正常'); setLastHeartbeat(Date.now()); };
+    source.addEventListener('task.heartbeat', () => { setStreamNotice('进度连接正常'); setLastHeartbeat(Date.now()); });
+    source.addEventListener('task.model-stream', (event: MessageEvent<string>) => {
+      try {
+        const payload = JSON.parse(event.data);
+        if (payload.taskId !== observedTaskId) return;
+        const progress = modelStreamProgressSchema.parse(payload.progress);
+        queryClient.setQueryData<DesignTask>(['design-task', observedTaskId], current => {
+          if (!current || (current.streamEvents.at(-1)?.observedAt ?? '') >= progress.observedAt) return current;
+          return { ...current, streamEvents: [...current.streamEvents, progress].slice(-40) };
+        });
+      } catch { setStreamNotice('进度事件无法解析，正在查询任务状态'); }
+    });
     const onProgress = (event: MessageEvent<string>) => {
       try {
         const payload = parseTaskStreamPayload(event.data);
@@ -456,7 +471,7 @@ function ProjectWorkbench({ projectId }: { projectId: string }) {
 
           <aside className="col-start-3 row-start-1 grid min-h-0 grid-rows-[34px_minmax(0,1fr)_auto] border-l border-[#d6d0c5] bg-[#faf9f5]">
             <div className="flex items-center justify-between border-b border-[#e0dbd1] px-3">
-              <span className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#665f57]"><ChatsCircle size={14} /> AI 对话</span>
+              <span className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#665f57]"><ChatsCircle size={14} /> AI 任务</span>
               <div className="flex min-w-0 items-center gap-1.5">
                 <select className="model-select max-w-[170px]" aria-label="选择服务商" value={selectedProviderId}
                   disabled={modelSettings.isPending || modelSelection.isPending || selectModel.isPending || isTaskActive(task.data?.status) || startTask.isPending}
@@ -480,36 +495,25 @@ function ProjectWorkbench({ projectId }: { projectId: string }) {
               {messages.isSuccess && messages.data.items.length === 0 && (
                 <div className="px-3 py-6 text-center">
                   <div className="mx-auto mb-3 grid size-9 place-items-center rounded-[3px] border border-[#d8d1c6] bg-[#f1ede6] text-[#9b5047]"><ChatsCircle size={18} weight="duotone" /></div>
-                  <h2 className="text-[12px] font-semibold">描述你想要的页面</h2>
+                  <h2 className="text-[12px] font-semibold">创建一个设计任务</h2>
                   <p className="mt-2 text-[12px] leading-5 text-[#7b746a]">任务只会在校验通过后一次性生成新 revision；生成中的内容不会写入正式文件。</p>
                 </div>
               )}
               {messages.isSuccess && (
                 <ol className="space-y-2.5">
-                  {messages.data.items.map(message => (
+                  {messages.data.items.filter(message => message.role === 'user' || message.taskId !== observedTaskId).map(message => (
                     <li className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`} key={message.id}>
-                      <div className={`min-w-0 max-w-[90%] rounded-[3px] border px-2.5 py-1.5 ${message.role === 'user' ? 'border-[#c8c0b4] bg-[#ebe6de] text-[#3f3b36]' : message.role === 'assistant' ? 'border-[#d7d1c7] bg-white text-[#4d4841]' : 'border-[#dfc9c4] bg-[#f8efec] text-[#86483f]'}`}>
+                      <div className={`min-w-0 w-full rounded-[3px] border px-2.5 py-1.5 ${message.role === 'user' ? 'border-[#c8c0b4] bg-[#ebe6de] text-[#3f3b36]' : message.role === 'assistant' ? 'border-[#d7d1c7] bg-white text-[#4d4841]' : 'border-[#dfc9c4] bg-[#f8efec] text-[#86483f]'}`}>
                         <TaskScopeLabel scope={message.taskScope ?? null} />
                         <p className="whitespace-pre-wrap text-[12px] leading-5">{message.content}</p>
-                        <p className="mt-1 font-mono text-[12px] uppercase tracking-[0.06em] text-[#9a9288]">{message.role} · {formatRevisionDate(message.createdAt)}</p>
+                        <p className="mt-1 font-mono text-[12px] uppercase tracking-[0.06em] text-[#9a9288]">{message.role === 'user' ? '任务要求' : message.role === 'assistant' ? '执行结果' : '任务事件'} · {formatRevisionDate(message.createdAt)}</p>
                       </div>
                     </li>
                   ))}
                 </ol>
               )}
               {observedTaskId && task.data && (
-                <div className={`mt-3 rounded-[3px] border p-2.5 ${task.data.status === 'SUCCEEDED' ? 'border-[#cad5ca] bg-[#eef3ed]' : ['FAILED', 'CONFLICT'].includes(task.data.status) ? 'border-[#dfc4be] bg-[#f8ece9]' : 'border-[#d4cdc2] bg-[#f2eee7]'}`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-[#625c54]">
-                      {isTaskActive(task.data.status) && <SpinnerGap className="animate-spin" size={12} />}
-                      {taskStatusLabel(task.data.status)}
-                    </span>
-                    <span className="font-mono text-[12px] text-[#938b81]">{task.data.id.slice(0, 8)}</span>
-                  </div>
-                  {(taskProgress || task.data.summary) && <p className="mt-2 text-[12px] leading-4 text-[#746d64]">{taskProgress || task.data.summary}</p>}
-                  {streamNotice && <p className="mt-1 text-[12px] text-[#96726b]">{streamNotice}</p>}
-                  {task.data.errorCode && <p className="mt-1 font-mono text-[12px] text-[#9a4038]">{task.data.errorCode}</p>}
-                </div>
+                <TaskExecutionCard task={task.data} message={messages.data?.items.filter(item => item.taskId === observedTaskId && item.role !== 'user').at(-1)?.content ?? taskProgress} connection={streamNotice} lastHeartbeat={lastHeartbeat} />
               )}
             </div>
             <form className="border-t border-[#dfd9cf] bg-[#f5f2ec] p-2.5" onSubmit={submitDesignTask}>

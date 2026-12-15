@@ -1,4 +1,5 @@
 import {
+  modelStreamProgressSchema,
   type CreateDesignTaskInput,
   type CreateDesignTaskResponse,
   type ConversationMessage,
@@ -25,6 +26,7 @@ const activeStatuses: DesignTaskStatus[] = ['QUEUED', 'RUNNING', 'VALIDATING', '
 
 function serializeTask(task: DesignTaskModel): DesignTask {
   return {
+    streamEvents: [],
     id: task.id,
     projectId: task.projectId,
     conversationId: task.conversationId,
@@ -184,6 +186,10 @@ export class DesignTaskExecutor {
         projectFileManifest: context.projectFileManifest,
         recentMessages: context.recentMessages,
         signal: controller.signal,
+        onStreamProgress: async progress => {
+          try { await designTaskRepository.addEvent(taskId, 'task.model-stream', { taskId, progress }); }
+          catch { throw new ProviderError(503, 'MODEL_PROGRESS_STORAGE_FAILED', '任务进度保存失败，结果未提交。'); }
+        },
         onProgress: message => {
           progressWrites = progressWrites.then(async () => {
             await designTaskRepository.addEvent(taskId, 'task.progress', { taskId, message });
@@ -304,7 +310,11 @@ export function createDesignTaskService(executor: DesignTaskExecutor = designTas
     async get(taskId: string) {
       const task = await designTaskRepository.get(taskId);
       if (!task) throw new AppError(404, 'TASK_NOT_FOUND', '设计任务不存在。');
-      return serializeTask(task);
+      const events = await designTaskRepository.recentStreamEvents(taskId);
+      return { ...serializeTask(task), streamEvents: events.reverse().flatMap(event => {
+        const result = modelStreamProgressSchema.safeParse(event.payloadJson.progress);
+        return result.success ? [result.data] : [];
+      }) };
     },
 
     async cancel(taskId: string) {

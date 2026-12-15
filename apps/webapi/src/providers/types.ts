@@ -1,4 +1,4 @@
-import { candidateFileChangesSchema, type DesignTaskScope, type MessageRole, type TokenUsage } from '@xhm-design/contracts';
+import { candidateFileChangesSchema, type DesignTaskScope, type MessageRole, type TokenUsage, type ModelStreamProgress } from '@xhm-design/contracts';
 import { z } from 'zod';
 
 export type ProviderContextFile = {
@@ -38,6 +38,7 @@ export type ProviderRequest = {
   recentMessages: ProviderConversationMessage[];
   signal: AbortSignal;
   onProgress?: (message: string) => void;
+  onStreamProgress?: (progress: ModelStreamProgress) => Promise<void>;
   onResponse?: (response: ProviderResponseCapture) => Promise<void>;
 };
 

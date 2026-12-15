@@ -49,7 +49,7 @@ export function createDesignTaskController(tasks: DesignTaskService = designTask
         if (!stream.destroyed) stream.end();
       };
 
-      ctx.req.once('close', close);
+      ctx.res.once('close', close);
       ctx.status = 200;
       ctx.type = 'text/event-stream';
       ctx.set('Cache-Control', 'no-cache, no-transform');
@@ -57,9 +57,11 @@ export function createDesignTaskController(tasks: DesignTaskService = designTask
       ctx.set('X-Accel-Buffering', 'no');
       ctx.body = stream;
       stream.write('retry: 1500\n\n');
-      const heartbeatTimer = setInterval(() => {
-        if (!closed) stream.write(`: heartbeat ${Date.now()}\n\n`);
-      }, 15_000);
+      const heartbeat = () => {
+        if (!closed) stream.write(`event: task.heartbeat\ndata: ${JSON.stringify({ taskId, timestamp: new Date().toISOString() })}\n\n`);
+      };
+      heartbeat();
+      const heartbeatTimer = setInterval(heartbeat, 15_000);
       heartbeatTimer.unref();
 
       const poll = async () => {

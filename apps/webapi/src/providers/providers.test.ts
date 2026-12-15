@@ -105,7 +105,7 @@ describe('OpenAIProvider', () => {
 
   it('awaits successful response persistence and excludes credentials from diagnostic text', async () => {
     const apiKey = 'secret-key-for-diagnostics';
-    const body = JSON.stringify({ output_text: JSON.stringify({ summary: '已完成', operations: [{ type: 'upsert', path: 'index.html', content: '<h1>内容</h1>' }] }), ignored: apiKey });
+    const body = JSON.stringify({ status: 'completed', output_text: JSON.stringify({ summary: '已完成', operations: [{ type: 'upsert', path: 'index.html', content: '<h1>内容</h1>' }] }), ignored: apiKey });
     let captured = false;
     const onResponse = vi.fn(async (capture: ProviderResponseCapture) => {
       await Promise.resolve();

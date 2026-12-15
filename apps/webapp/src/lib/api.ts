@@ -1,5 +1,5 @@
 import { apiErrorSchema } from '@xhm-design/contracts';
-import type { ZodType } from 'zod';
+import type { ZodType, ZodTypeDef } from 'zod';
 
 const baseUrl = import.meta.env.BASE_URL;
 const basePrefix = baseUrl === '/' ? '' : baseUrl.slice(0, -1);
@@ -51,7 +51,7 @@ async function execute(path: string, init?: RequestInit) {
   return response;
 }
 
-export async function requestJson<T>(path: string, schema: ZodType<T>, init?: RequestInit): Promise<T> {
+export async function requestJson<T>(path: string, schema: ZodType<T, ZodTypeDef, unknown>, init?: RequestInit): Promise<T> {
   const response = await execute(path, init);
   return schema.parse(await response.json());
 }
